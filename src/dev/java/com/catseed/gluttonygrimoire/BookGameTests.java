@@ -1,0 +1,234 @@
+package com.catseed.gluttonygrimoire;
+
+import static com.catseed.gluttonygrimoire.GluttonyGrimoire.*;
+import static net.minecraft.core.component.DataComponents.*;
+import static net.minecraft.world.InteractionHand.*;
+
+import java.util.List;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.tags.EnchantmentTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerSynchronizer;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.GameType;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(ID)
+@PrefixGameTestTemplate(false)
+public final class BookGameTests {
+    private static BookMenu open(Player player, InteractionHand hand) {
+        player.setItemInHand(hand, BOOK.toStack());
+        var menu = new BookMenu(1, player.getInventory(), hand);
+        player.containerMenu = menu;
+        return menu;
+    }
+
+    private static void stock(Inventory inventory) {
+        inventory.items.set(3, new ItemStack(Items.FEATHER, 2));
+        inventory.items.set(4, new ItemStack(Items.FEATHER, 6));
+        inventory.items.set(5, new ItemStack(Items.LEATHER, 6));
+        inventory.items.set(6, new ItemStack(Items.RABBIT_HIDE, 2));
+    }
+
+    @GameTest(template = "empty")
+    public static void recipeAndTab(GameTestHelper test) {
+        var world = test.getLevel();
+        var tab = TAB.get();
+        tab.buildContents(new CreativeModeTab.ItemDisplayParameters(world.enabledFeatures(), false, world.registryAccess()));
+        var output = List.copyOf(tab.getDisplayItems());
+        test.assertValueEqual(output.size(), 1, "creative tab");
+        var input = CraftingInput.of(3, 2, List.of(new ItemStack(Items.MUTTON), new ItemStack(Items.BOOK),
+                ItemStack.EMPTY, new ItemStack(Items.BEEF), new ItemStack(Items.CHICKEN), new ItemStack(Items.COD)));
+        var recipe = world.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, world).orElseThrow();
+        var book = recipe.value().assemble(input, world.registryAccess());
+        test.assertTrue(ItemStack.matches(book, output.getFirst()) && book.getMaxStackSize() == 1, "crafted book");
+        var enchantment = world.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(GLUTTONY);
+        test.assertTrue(enchantment.is(EnchantmentTags.TREASURE) && !enchantment.is(EnchantmentTags.ON_RANDOM_LOOT)
+                && !enchantment.is(EnchantmentTags.TRADEABLE) && !enchantment.is(EnchantmentTags.IN_ENCHANTING_TABLE),
+                "gluttony availability");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void valuesAndContainers(GameTestHelper test) {
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        var menu = open(player, MAIN_HAND);
+        var items = menu.inventory.items;
+        var foods = List.of(Items.APPLE, Items.BREAD, Items.COOKED_BEEF, Items.GOLDEN_CARROT, Items.ROTTEN_FLESH,
+                Items.CAKE, Items.MUSHROOM_STEW, Items.RABBIT_STEW, Items.BEETROOT_SOUP, Items.SUSPICIOUS_STEW, Items.HONEY_BOTTLE);
+        int[] values = {6, 11, 21, 20, 5, 17, 13, 22, 13, 13, 7};
+        int expected = 0;
+        for (int i = 0; i < foods.size(); i++) {
+            items.set(9, new ItemStack(foods.get(i)));
+            menu.clickMenuButton(player, menu.button(9));
+            expected += values[i];
+            test.assertValueEqual(Grimoire.value(menu.book()), expected, "value for " + foods.get(i));
+            if (i >= 6) test.assertTrue(items.get(9).is(i == 10 ? Items.GLASS_BOTTLE : Items.BOWL), "container");
+        }
+        var custom = new ItemStack(Items.PAPER, 3);
+        custom.set(FOOD, new FoodProperties.Builder().nutrition(5).saturationModifier(0.25F).usingConvertsTo(Items.BOWL).build());
+        custom.set(CUSTOM_NAME, Component.literal("pastry"));
+        items.set(10, custom);
+        menu.clickMenuButton(player, menu.button(10));
+        test.assertValueEqual(Grimoire.value(menu.book()), expected + 8, "custom food");
+        test.assertValueEqual(custom.getCount(), 2, "single");
+        test.assertTrue(custom.has(CUSTOM_NAME) && custom.has(FOOD), "remaining components");
+        test.assertValueEqual(menu.inventory.countItem(Items.BOWL), 1, "partial container");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void capacityAndReplay(GameTestHelper test) {
+        var player = test.makeMockPlayer(GameType.CREATIVE);
+        var menu = open(player, OFF_HAND);
+        var book = menu.book();
+        book.set(VALUE.get(), 992);
+        var food = new ItemStack(Items.HONEY_BOTTLE, 16);
+        menu.inventory.items.set(0, food);
+        int action = menu.button(Inventory.INVENTORY_SIZE);
+        test.assertTrue(menu.clickMenuButton(player, action), "offhand action");
+        test.assertFalse(menu.clickMenuButton(player, action), "replayed");
+        menu.clickMenuButton(player, menu.button(0));
+        test.assertValueEqual(Grimoire.value(book), 1000, "capacity");
+        test.assertValueEqual(food.getCount(), 14, "only consume what fits");
+        test.assertValueEqual(menu.inventory.countItem(Items.GLASS_BOTTLE), 2, "bottles");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void upgradeAndPersistence(GameTestHelper test) {
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        var menu = open(player, MAIN_HAND);
+        var book = menu.book();
+        var registry = player.registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+        var mending = registry.getHolderOrThrow(Enchantments.MENDING);
+        book.enchant(mending, 1);
+        book.enchant(registry.getHolderOrThrow(GLUTTONY), 254);
+        book.set(CUSTOM_NAME, Component.literal("kept"));
+        book.set(VALUE.get(), 23000);
+        stock(menu.inventory);
+        var items = menu.inventory.items;
+        items.set(6, ItemStack.EMPTY);
+        menu.clickMenuButton(player, menu.button(BookMenu.UPGRADE));
+        test.assertValueEqual(menu.inventory.countItem(Items.FEATHER), 8, "partial charge");
+        items.set(6, new ItemStack(Items.RABBIT_HIDE, 2));
+        for (int i = 255; i <= 256; i++) {
+            int action = menu.button(BookMenu.UPGRADE);
+            menu.clickMenuButton(player, action);
+            test.assertFalse(menu.clickMenuButton(player, action), "replayed upgrade");
+            test.assertValueEqual(Grimoire.level(book), i, "level");
+            test.assertValueEqual(menu.inventory.countItem(Items.FEATHER), (256 - i) * 4, "feathers");
+        }
+        var decoded = ItemStack.parse(player.registryAccess(), book.save(player.registryAccess())).orElseThrow();
+        test.assertTrue(ItemStack.matches(book, decoded) && decoded.getTagEnchantments().getLevel(mending) == 1
+                && decoded.has(CUSTOM_NAME) && Grimoire.value(decoded) == 23000, "round trip");
+        book.set(OVERFLOW.get(), Grimoire.MAX_LEVEL - Grimoire.NATIVE_MAX - 1);
+        stock(menu.inventory);
+        menu.clickMenuButton(player, menu.button(BookMenu.UPGRADE));
+        menu.clickMenuButton(player, menu.button(BookMenu.UPGRADE));
+        test.assertValueEqual(Grimoire.capacity(Grimoire.level(book)), 3277700, "max");
+        test.assertValueEqual(menu.inventory.countItem(Items.LEATHER), 3, "max upgrade cost");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void removedEnchantment(GameTestHelper test) {
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        var menu = open(player, MAIN_HAND);
+        var book = menu.book();
+        book.set(OVERFLOW.get(), 100);
+        book.set(VALUE.get(), 9000);
+        book.remove(ENCHANTMENTS);
+        test.assertValueEqual(Grimoire.level(book), 0, "missing enchantment");
+        test.assertValueEqual(Grimoire.value(book), 1000, "lowered capacity");
+        stock(menu.inventory);
+        menu.clickMenuButton(player, menu.button(BookMenu.UPGRADE));
+        test.assertValueEqual(Grimoire.level(book), 1, "restored enchantment");
+        test.assertValueEqual(Grimoire.value(book), 1000, "do not restore excess");
+        test.assertFalse(book.has(OVERFLOW.get()), "orphaned levels");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void recoveryPriorityAndTiming(GameTestHelper test) {
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        var menu = open(player, OFF_HAND);
+        var first = BOOK.toStack();
+        menu.inventory.items.set(1, BOOK.toStack());
+        menu.inventory.items.set(2, first);
+        first.set(VALUE.get(), 3);
+        menu.book().set(VALUE.get(), 50);
+        var food = player.getFoodData();
+        food.setFoodLevel(15);
+        food.setSaturation(1.5F);
+        player.tickCount = 199;
+        Grimoire.tick(new PlayerTickEvent.Post(player));
+        test.assertValueEqual(Grimoire.value(first), 3, "early recovery");
+        player.tickCount++;
+        Grimoire.tick(new PlayerTickEvent.Post(player));
+        test.assertValueEqual(food.getFoodLevel(), 18, "priority");
+        test.assertValueEqual(food.getSaturationLevel(), 1.5F, "saturation priority");
+        test.assertValueEqual(Grimoire.value(menu.book()), 50, "second book");
+        Grimoire.recover(player);
+        test.assertValueEqual(food.getFoodLevel(), 20, "hunger");
+        test.assertValueEqual(food.getSaturationLevel(), 20F, "saturation");
+        test.assertValueEqual(Grimoire.value(menu.book()), 29, "rounding");
+        food.setSaturation(19.9F);
+        Grimoire.recover(player);
+        Grimoire.recover(player);
+        test.assertValueEqual(Grimoire.value(menu.book()), 28, "fraction");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void staleAndInterrupted(GameTestHelper test) {
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        var menu = open(player, MAIN_HAND);
+        menu.inventory.items.set(1, new ItemStack(Items.APPLE));
+        var view = new BookMenu(1, test.makeMockPlayer(GameType.SURVIVAL).getInventory());
+        menu.setSynchronizer(new ContainerSynchronizer() {
+            public void sendInitialData(AbstractContainerMenu source, NonNullList<ItemStack> items, ItemStack cursor, int[] data) {
+                view.initializeContents(source.incrementStateId(), items.stream().map(ItemStack::copy).toList(), cursor.copy());
+                for (int i = 0; i < data.length; i++) view.setData(i, data[i]);
+            }
+            public void sendSlotChange(AbstractContainerMenu source, int slot, ItemStack stack) {
+                view.setItem(slot, source.incrementStateId(), stack.copy());
+            }
+            public void sendCarriedChange(AbstractContainerMenu source, ItemStack stack) {
+                view.setCarried(stack.copy());
+            }
+            public void sendDataChange(AbstractContainerMenu source, int id, int value) {
+                view.setData(id, value);
+            }
+        });
+        int stale = view.button(1);
+        menu.inventory.items.set(1, new ItemStack(Items.BREAD));
+        menu.clickMenuButton(player, stale);
+        menu.broadcastChanges();
+        test.assertTrue(view.inventory.items.get(1).is(Items.BREAD) && view.result.get() == BookMenu.CHANGED, "stale selection");
+        menu.clickMenuButton(player, view.button(1));
+        menu.broadcastChanges();
+        test.assertValueEqual(Grimoire.value(view.book()), 11, "client sync");
+        menu.inventory.selected = 2;
+        test.assertFalse(menu.stillValid(player), "slot changed");
+        menu.inventory.selected = 0;
+        player.setItemInHand(MAIN_HAND, menu.book().copy());
+        test.assertFalse(menu.stillValid(player), "replaced book");
+        test.succeed();
+    }
+}

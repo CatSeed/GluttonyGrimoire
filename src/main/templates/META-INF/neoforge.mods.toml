@@ -1,0 +1,31 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="Gluttony Grimoire | ${mod_name_zh}"
+authors="CatSeed"
+logoFile="assets/${mod_id}/textures/item/book.png"
+logoBlur=false
+displayURL="https://github.com/CatSeed/${mod_name}"
+description='''
+Feed spare food to the Gluttony Grimoire. Keep it in your inventory to replenish hunger and saturation every ten seconds. Upgrade it with feathers, leather and rabbit hide to store more food.
+
+把食物喂给饕餮魔法书，存为饕餮值。书放在背包里，每十秒先补饥饿值，再补饱和度。用羽毛、皮革和兔子皮升级，可以提高储量上限。
+'''
+
+[[dependencies.${mod_id}]]
+modId="neoforge"
+type="required"
+versionRange="[${neo_version},)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="minecraft"
+type="required"
+versionRange="${minecraft_version_range}"
+ordering="NONE"
+side="BOTH"
