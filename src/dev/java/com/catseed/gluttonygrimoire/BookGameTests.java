@@ -24,6 +24,7 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -201,6 +202,49 @@ public final class BookGameTests {
         var menu = open(player, MAIN_HAND);
         menu.inventory.items.set(1, new ItemStack(Items.APPLE));
         var view = new BookMenu(1, test.makeMockPlayer(GameType.SURVIVAL).getInventory());
+        syncTo(menu, view);
+        int stale = view.button(1);
+        menu.inventory.items.set(1, new ItemStack(Items.BREAD));
+        menu.clickMenuButton(player, stale);
+        menu.broadcastChanges();
+        test.assertTrue(view.inventory.items.get(1).is(Items.BREAD) && view.result.get() == BookMenu.CHANGED, "stale selection");
+        menu.clickMenuButton(player, view.button(1));
+        menu.broadcastChanges();
+        test.assertValueEqual(Grimoire.value(view.book()), 11, "client sync");
+        menu.inventory.selected = 2;
+        test.assertFalse(menu.stillValid(player), "slot changed");
+        menu.inventory.selected = 0;
+        player.setItemInHand(MAIN_HAND, menu.book().copy());
+        test.assertFalse(menu.stillValid(player), "replaced book");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void closeBeforeReply(GameTestHelper test) {
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        // Initializing the inventory's crafting slots on a server level requires a ServerPlayer.
+        var client = new FakePlayer(test.getLevel(), player.getGameProfile());
+        var menu = open(player, OFF_HAND);
+        menu.inventory.items.set(9, new ItemStack(Items.APPLE, 2));
+        stock(menu.inventory);
+        syncTo(player.inventoryMenu, client.inventoryMenu);
+        // Deliver book packets to a discarded view, just as when the client has already closed it.
+        syncTo(menu, new BookMenu(1, test.makeMockPlayer(GameType.SURVIVAL).getInventory()));
+        menu.clickMenuButton(player, menu.button(9));
+        menu.broadcastChanges();
+        menu.clickMenuButton(player, menu.button(BookMenu.UPGRADE));
+        menu.broadcastChanges();
+        menu.removed(player);
+        player.inventoryMenu.transferState(menu);
+        player.inventoryMenu.broadcastChanges();
+        test.assertValueEqual(client.getInventory().items.get(9).getCount(), 1, "stale food after closing");
+        test.assertValueEqual(client.getInventory().countItem(Items.FEATHER), 4, "stale materials after closing");
+        test.assertValueEqual(Grimoire.value(client.getOffhandItem()), 6, "stale value after closing");
+        test.assertValueEqual(Grimoire.level(client.getOffhandItem()), 1, "stale level after closing");
+        test.succeed();
+    }
+
+    private static void syncTo(AbstractContainerMenu menu, AbstractContainerMenu view) {
         menu.setSynchronizer(new ContainerSynchronizer() {
             public void sendInitialData(AbstractContainerMenu source, NonNullList<ItemStack> items, ItemStack cursor, int[] data) {
                 view.initializeContents(source.incrementStateId(), items.stream().map(ItemStack::copy).toList(), cursor.copy());
@@ -216,19 +260,5 @@ public final class BookGameTests {
                 view.setData(id, value);
             }
         });
-        int stale = view.button(1);
-        menu.inventory.items.set(1, new ItemStack(Items.BREAD));
-        menu.clickMenuButton(player, stale);
-        menu.broadcastChanges();
-        test.assertTrue(view.inventory.items.get(1).is(Items.BREAD) && view.result.get() == BookMenu.CHANGED, "stale selection");
-        menu.clickMenuButton(player, view.button(1));
-        menu.broadcastChanges();
-        test.assertValueEqual(Grimoire.value(view.book()), 11, "client sync");
-        menu.inventory.selected = 2;
-        test.assertFalse(menu.stillValid(player), "slot changed");
-        menu.inventory.selected = 0;
-        player.setItemInHand(MAIN_HAND, menu.book().copy());
-        test.assertFalse(menu.stillValid(player), "replaced book");
-        test.succeed();
     }
 }

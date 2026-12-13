@@ -18,7 +18,9 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
 
 @EventBusSubscriber(modid = ID, value = Dist.CLIENT)
 final class BookScreen extends AbstractContainerScreen<BookMenu> {
@@ -26,7 +28,8 @@ final class BookScreen extends AbstractContainerScreen<BookMenu> {
     private static final int GOLD = 0xFFDA82, WHITE = 0xFFFFFF, MUTED = 0xCECAC1, GREEN = 0xAAEE91, RED = 0xFF9999;
     private static final int GRID_X = 130, GRID_Y = 44;
     private enum Motion { OPEN, TURN, CLOSE, STILL }
-    private static final int SLIDE_MS = 400, TURN_MS = 280;
+    private static final int OPEN_MS = 260, TURN_MS = 210, CLOSE_MS = 180;
+    private static BookScreen closing;
     private Motion motion = Motion.OPEN;
     private long started = Util.getMillis();
     private float closeFrom = 1F;
@@ -67,9 +70,11 @@ final class BookScreen extends AbstractContainerScreen<BookMenu> {
     }
 
     private void page(boolean upgrade) {
-        if (motion != Motion.STILL || upgrading == upgrade) return;
+        if (motion == Motion.CLOSE || upgrading == upgrade || minecraft.screen != this) return;
+        // Back during a page turn reverses the same curve from the current position.
+        long elapsed = motion == Motion.TURN ? Math.round((1F - progress()) * TURN_MS) : 0;
         motion = Motion.TURN;
-        started = Util.getMillis();
+        started = Util.getMillis() - elapsed;
         upgrading = upgrade;
         feedback = 0;
         rebuildWidgets();
@@ -81,14 +86,44 @@ final class BookScreen extends AbstractContainerScreen<BookMenu> {
     }
 
     private void closeBook() {
-        if (motion == Motion.CLOSE || motion == Motion.TURN) return;
+        if (minecraft.screen != this || minecraft.player == null || minecraft.player.containerMenu != menu) return;
+        // Release the container and restore normal input immediately. Only the visual tail survives.
         closeFrom = motion == Motion.OPEN ? progress() : 1F;
+        closing = motion == Motion.TURN ? null : this;
         motion = Motion.CLOSE;
         started = Util.getMillis();
+        super.onClose();
+    }
+
+    private boolean canDrawExit() {
+        return minecraft.screen == null && minecraft.getOverlay() == null && minecraft.level != null
+                && minecraft.player == menu.inventory.player && minecraft.player.containerMenu == minecraft.player.inventoryMenu
+                && width == minecraft.getWindow().getGuiScaledWidth() && height == minecraft.getWindow().getGuiScaledHeight()
+                && progress() < 1F;
+    }
+
+    @SubscribeEvent
+    public static void renderExit(RenderGuiEvent.Pre event) {
+        if (closing == null) return;
+        if (!closing.canDrawExit()) {
+            closing = null;
+            return;
+        }
+        closing.animate(event.getGuiGraphics(), closing.progress(), event.getPartialTick().getGameTimeDeltaPartialTick(false));
+    }
+
+    @SubscribeEvent
+    public static void clearExit(ClientTickEvent.Post event) {
+        // The HUD may not render while hidden, minimized or leaving the world.
+        if (closing != null && !closing.canDrawExit()) closing = null;
     }
 
     private float progress() {
-        int duration = motion == Motion.TURN ? TURN_MS : SLIDE_MS;
+        int duration = switch (motion) {
+            case TURN -> TURN_MS;
+            case CLOSE -> CLOSE_MS;
+            default -> OPEN_MS;
+        };
         return Math.min(1F, (Util.getMillis() - started) / (float) duration);
     }
 
@@ -124,12 +159,6 @@ final class BookScreen extends AbstractContainerScreen<BookMenu> {
 
     @Override
     protected void containerTick() {
-        if (motion == Motion.CLOSE) {
-            if (progress() >= 1F && minecraft.screen == this && minecraft.player.containerMenu == menu) {
-                super.onClose();
-            }
-            return;
-        }
         if (pending != 0 && pending == menu.ticket.get()) {
             waited++;
         } else {
@@ -296,7 +325,7 @@ final class BookScreen extends AbstractContainerScreen<BookMenu> {
     public void render(GuiGraphics g, int x, int y, float partialTick) {
         if (motion != Motion.STILL) {
             float t = progress();
-            if (t < 1F || motion == Motion.CLOSE) {
+            if (t < 1F) {
                 animate(g, t, partialTick);
                 return;
             }
@@ -332,7 +361,7 @@ final class BookScreen extends AbstractContainerScreen<BookMenu> {
         }
 
         float alpha = motion == Motion.OPEN ? fadeIn(t) : fadeIn(closeFrom) * (1F - fadeIn(t));
-        float offset = motion == Motion.OPEN ? 1F - slideIn(t) : 1F - slideIn(closeFrom) * (1F - slideIn(t));
+        float offset = motion == Motion.OPEN ? 1F - slideIn(t) : 1F - slideIn(closeFrom) * (1F - fadeIn(t));
         g.fillGradient(0, 0, width, height, Math.round(192 * alpha) << 24 | 0x101010,
                 Math.round(208 * alpha) << 24 | 0x101010);
         drawSlidingPage(g, upgrading, -Math.round(Math.max(width * 0.75F, leftPos + imageWidth) * offset), alpha, partialTick);

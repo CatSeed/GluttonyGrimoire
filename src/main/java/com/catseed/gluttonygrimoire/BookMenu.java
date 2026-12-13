@@ -112,6 +112,14 @@ final class BookMenu extends AbstractContainerMenu {
         return true;
     }
 
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        // The client ignores packets for an already closed book. Sync changed slots via the
+        // player inventory before vanilla transfers this menu's last sent state into it.
+        if (!world.isClientSide && player == inventory.player) player.inventoryMenu.broadcastChanges();
+    }
+
     @Override public void clicked(int slot, int button, ClickType type, Player player) {}
     @Override public ItemStack quickMoveStack(Player player, int index) { return ItemStack.EMPTY; }
 }
