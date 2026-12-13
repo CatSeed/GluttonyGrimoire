@@ -24,8 +24,8 @@ Each upgrade costs 4 feathers, 3 leather and 1 rabbit hide, even in creative mod
 
 ## 存档与许可 / Saves and license
 
-Java 版使用独立存档数据。前 255 级写入「饕餮」附魔，更高的等级由书上的附加数据组件保存。移除附魔会使额外等级失效。
+等级和饕餮值分别保存在魔法书的 `gluttonygrimoire:level` 和 `gluttonygrimoire:gluttony_value` 数据组件中。魔法书从 1 级开始显示附魔光效，移除附魔不会降低等级。
 
-Java Edition uses its own item data. The Gluttony enchantment stores the first 255 levels. Additional levels are stored on the book and only apply while the enchantment is at level 255.
+The book stores its level in `gluttonygrimoire:level` and its charge in `gluttonygrimoire:gluttony_value`. It glints from level 1 onward. Removing enchantments leaves the level intact.
 
 [使用许可 / License](LICENSE) · [网易版 / Original add-on](https://github.com/CatSeed/PE_FoodItem)

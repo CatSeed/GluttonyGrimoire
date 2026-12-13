@@ -10,7 +10,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.tags.EnchantmentTags;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -58,10 +58,9 @@ public final class BookGameTests {
         var recipe = world.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, world).orElseThrow();
         var book = recipe.value().assemble(input, world.registryAccess());
         test.assertTrue(ItemStack.matches(book, output.getFirst()) && book.getMaxStackSize() == 1, "crafted book");
-        var enchantment = world.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(GLUTTONY);
-        test.assertTrue(enchantment.is(EnchantmentTags.TREASURE) && !enchantment.is(EnchantmentTags.ON_RANDOM_LOOT)
-                && !enchantment.is(EnchantmentTags.TRADEABLE) && !enchantment.is(EnchantmentTags.IN_ENCHANTING_TABLE),
-                "gluttony availability");
+        test.assertFalse(world.registryAccess().registryOrThrow(Registries.ENCHANTMENT)
+                .containsKey(ResourceLocation.fromNamespaceAndPath(ID, "gluttony")), "unexpected enchantment");
+        test.assertTrue(Grimoire.level(book) == 0 && !book.hasFoil(), "new book");
         test.succeed();
     }
 
@@ -119,7 +118,7 @@ public final class BookGameTests {
         var registry = player.registryAccess().registryOrThrow(Registries.ENCHANTMENT);
         var mending = registry.getHolderOrThrow(Enchantments.MENDING);
         book.enchant(mending, 1);
-        book.enchant(registry.getHolderOrThrow(GLUTTONY), 254);
+        book.set(LEVEL.get(), 254);
         book.set(CUSTOM_NAME, Component.literal("kept"));
         book.set(VALUE.get(), 23000);
         stock(menu.inventory);
@@ -138,7 +137,7 @@ public final class BookGameTests {
         var decoded = ItemStack.parse(player.registryAccess(), book.save(player.registryAccess())).orElseThrow();
         test.assertTrue(ItemStack.matches(book, decoded) && decoded.getTagEnchantments().getLevel(mending) == 1
                 && decoded.has(CUSTOM_NAME) && Grimoire.value(decoded) == 23000, "round trip");
-        book.set(OVERFLOW.get(), Grimoire.MAX_LEVEL - Grimoire.NATIVE_MAX - 1);
+        book.set(LEVEL.get(), Grimoire.MAX_LEVEL - 1);
         stock(menu.inventory);
         menu.clickMenuButton(player, menu.button(BookMenu.UPGRADE));
         menu.clickMenuButton(player, menu.button(BookMenu.UPGRADE));
@@ -148,20 +147,23 @@ public final class BookGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void removedEnchantment(GameTestHelper test) {
-        var player = test.makeMockPlayer(GameType.SURVIVAL);
-        var menu = open(player, MAIN_HAND);
+    public static void levelAndGlint(GameTestHelper test) {
+        var player = test.makeMockPlayer(GameType.CREATIVE);
+        var menu = open(player, OFF_HAND);
         var book = menu.book();
-        book.set(OVERFLOW.get(), 100);
         book.set(VALUE.get(), 9000);
-        book.remove(ENCHANTMENTS);
-        test.assertValueEqual(Grimoire.level(book), 0, "missing enchantment");
-        test.assertValueEqual(Grimoire.value(book), 1000, "lowered capacity");
         stock(menu.inventory);
         menu.clickMenuButton(player, menu.button(BookMenu.UPGRADE));
-        test.assertValueEqual(Grimoire.level(book), 1, "restored enchantment");
+        test.assertValueEqual(book.getOrDefault(LEVEL.get(), 0), 1, "first upgrade");
         test.assertValueEqual(Grimoire.value(book), 1000, "do not restore excess");
-        test.assertFalse(book.has(OVERFLOW.get()), "orphaned levels");
+        test.assertTrue(book.hasFoil() && !book.isEnchanted(), "level glint");
+        book.enchant(player.registryAccess().registryOrThrow(Registries.ENCHANTMENT)
+                .getHolderOrThrow(Enchantments.MENDING), 1);
+        book.remove(ENCHANTMENTS);
+        var decoded = ItemStack.parse(player.registryAccess(), book.save(player.registryAccess())).orElseThrow();
+        test.assertTrue(decoded.hasFoil() && Grimoire.level(decoded) == 1, "disenchanted book");
+        decoded.remove(LEVEL.get());
+        test.assertFalse(decoded.hasFoil(), "level zero");
         test.succeed();
     }
 

@@ -3,8 +3,6 @@ package com.catseed.gluttonygrimoire;
 import static com.catseed.gluttonygrimoire.GluttonyGrimoire.*;
 
 import java.util.List;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodConstants;
@@ -12,13 +10,11 @@ import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 final class Grimoire {
     static final int SECONDS = 10;
     static final int MAX_LEVEL = 32767;
-    static final int NATIVE_MAX = 255;
     static final List<Cost> COSTS = List.of(new Cost(Items.FEATHER, 4), new Cost(Items.LEATHER, 3),
             new Cost(Items.RABBIT_HIDE, 1));
 
@@ -44,14 +40,7 @@ final class Grimoire {
     }
 
     static int level(ItemStack book) {
-        for (var entry : book.getTagEnchantments().entrySet()) {
-            if (entry.getKey().is(GLUTTONY)) {
-                int raw = entry.getIntValue();
-                // Removing or lowering the enchantment must also disable any extra levels.
-                return raw == NATIVE_MAX ? raw + book.getOrDefault(OVERFLOW.get(), 0) : raw;
-            }
-        }
-        return 0;
+        return book.getOrDefault(LEVEL.get(), 0);
     }
 
     static int capacity(int level) {
@@ -69,17 +58,8 @@ final class Grimoire {
     static boolean upgrade(Inventory inventory, ItemStack book) {
         int next = level(book) + 1;
         if (next > MAX_LEVEL || !canUpgrade(inventory)) return false;
-        var enchantment = inventory.player.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolder(GLUTTONY);
-        if (enchantment.isEmpty()) return false;
         int stored = value(book);
-        if (next <= NATIVE_MAX) {
-            var enchantments = new ItemEnchantments.Mutable(book.getTagEnchantments());
-            enchantments.set(enchantment.get(), next);
-            book.set(DataComponents.ENCHANTMENTS, enchantments.toImmutable());
-            book.remove(OVERFLOW.get());
-        } else {
-            book.set(OVERFLOW.get(), next - NATIVE_MAX);
-        }
+        book.set(LEVEL.get(), next);
         if (stored != value(book)) book.set(VALUE.get(), stored);
         for (Cost cost : COSTS) cost.consume(inventory);
         inventory.setChanged();

@@ -8,12 +8,9 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.enchantment.Enchantment;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -29,10 +26,8 @@ public final class GluttonyGrimoire {
     private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
 
-    static final ResourceKey<Enchantment> GLUTTONY = ResourceKey.create(Registries.ENCHANTMENT,
-            ResourceLocation.fromNamespaceAndPath(ID, "gluttony"));
     static final Supplier<DataComponentType<Integer>> VALUE = number("gluttony_value", Grimoire.capacity(Grimoire.MAX_LEVEL));
-    static final Supplier<DataComponentType<Integer>> OVERFLOW = number("extra_levels", Grimoire.MAX_LEVEL - Grimoire.NATIVE_MAX);
+    static final Supplier<DataComponentType<Integer>> LEVEL = number("level", Grimoire.MAX_LEVEL);
     static final DeferredItem<GrimoireItem> BOOK = ITEMS.register("book", GrimoireItem::new);
     static final Supplier<MenuType<BookMenu>> MENU = MENUS.register("book",
             () -> new MenuType<>(BookMenu::new, FeatureFlags.DEFAULT_FLAGS));
@@ -46,7 +41,6 @@ public final class GluttonyGrimoire {
         MENUS.register(bus);
         TABS.register(bus);
         NeoForge.EVENT_BUS.addListener(Grimoire::tick);
-        NeoForge.EVENT_BUS.addListener(GrimoireItem::formatLevel);
     }
 
     private static Supplier<DataComponentType<Integer>> number(String name, int max) {

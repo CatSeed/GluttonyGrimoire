@@ -48,7 +48,6 @@ public final class BookData {
                 String name = zh ? "饕餮魔法书" : "Gluttony Grimoire";
                 add("itemGroup." + ID, name);
                 add(BOOK.get(), name);
-                add("enchantment." + ID + ".gluttony", zh ? "饕餮" : "Gluttony");
                 line("stored", "饕餮值 %s / %s", "Gluttony %s / %s");
                 line("use", "右键打开，吞食背包中的食物或升级", "Use to feed or upgrade the grimoire");
                 line("interval", "每 %s 秒先补饥饿值，再补饱和度", "Restores hunger, then saturation, every %s s");
