@@ -73,7 +73,7 @@ jobs:
             echo "::error::The release JAR contains development files."
             exit 1
           fi
-          cp "$jar" build/GluttonyGrimoire.jar
+          echo "RELEASE_JAR=$jar" >> "$GITHUB_ENV"
 
       - name: Publish to GitHub Releases
         shell: bash
@@ -85,9 +85,10 @@ jobs:
           neo=$(sed -n 's/^neo_version=//p' gradle.properties)
           [[ -n "$minecraft" && -n "$neo" ]]
 
-          gh release create "$RELEASE_TAG" build/GluttonyGrimoire.jar \
+          filename=$(basename "$RELEASE_JAR")
+          gh release create "$RELEASE_TAG" "$RELEASE_JAR" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Gluttony Grimoire $VERSION · Minecraft $minecraft" \
-            --notes "Requires Minecraft Java Edition $minecraft, NeoForge $neo or later, and Java 21. Install GluttonyGrimoire.jar on both the client and server."
+            --notes "Requires Minecraft Java Edition $minecraft, NeoForge $neo or later, and Java 21. Install $filename on both the client and server."
 
-          echo "[Download GluttonyGrimoire.jar]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/GluttonyGrimoire.jar)" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Download $filename]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$filename)" >> "$GITHUB_STEP_SUMMARY"
