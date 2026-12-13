@@ -22,6 +22,27 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check the release tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]; then
+            echo "::error::Expected mod_version in X.Y.Z format in gradle.properties."
+            exit 1
+          fi
+
+          tag="v$version"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "::error::Tag $tag already exists. Bump mod_version before releasing again."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+
       - name: Set up Java 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -36,14 +57,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version=$(sed -n 's/^mod_version=//p' gradle.properties)
-          [[ -n "$version" ]]
-          jar="build/libs/GluttonyGrimoire-$version.jar"
+          jar="build/libs/GluttonyGrimoire-$VERSION.jar"
           unzip -tq "$jar"
           unzip -p "$jar" LICENSE | cmp - LICENSE
           metadata=$(unzip -p "$jar" META-INF/neoforge.mods.toml)
           grep -Fx 'modId="gluttonygrimoire"' <<< "$metadata"
-          grep -Fx "version=\"$version\"" <<< "$metadata"
+          grep -Fx "version=\"$VERSION\"" <<< "$metadata"
 
           entries=$(unzip -Z1 "$jar")
           for file in assets/gluttonygrimoire/{lang/{en_us,zh_cn}.json,models/item/book.json,textures/item/book.png} \
@@ -55,7 +74,6 @@ jobs:
             exit 1
           fi
           cp "$jar" build/GluttonyGrimoire.jar
-          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Publish to GitHub Releases
         shell: bash
@@ -67,10 +85,9 @@ jobs:
           neo=$(sed -n 's/^neo_version=//p' gradle.properties)
           [[ -n "$minecraft" && -n "$neo" ]]
 
-          tag="v$VERSION-build.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
-          gh release create "$tag" build/GluttonyGrimoire.jar \
+          gh release create "$RELEASE_TAG" build/GluttonyGrimoire.jar \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Gluttony Grimoire $VERSION · Minecraft $minecraft · Build $GITHUB_RUN_NUMBER" \
+            --title "Gluttony Grimoire $VERSION · Minecraft $minecraft" \
             --notes "Requires Minecraft Java Edition $minecraft, NeoForge $neo or later, and Java 21. Install GluttonyGrimoire.jar on both the client and server."
 
-          echo "[Download GluttonyGrimoire.jar]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/GluttonyGrimoire.jar)" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Download GluttonyGrimoire.jar]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/GluttonyGrimoire.jar)" >> "$GITHUB_STEP_SUMMARY"
