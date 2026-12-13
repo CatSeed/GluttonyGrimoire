@@ -3,6 +3,8 @@
   "gluttonygrimoire.capacity": "Capacity",
   "gluttonygrimoire.changed": "Inventory changed. Select again.",
   "gluttonygrimoire.confirm": "Upgrade now",
+  "gluttonygrimoire.cookie_fed": "+%s Gluttony, cookie kept",
+  "gluttonygrimoire.cookie_hint": "Both buttons feed once and keep the cookie",
   "gluttonygrimoire.fed": "Consumed %s, +%s Gluttony",
   "gluttonygrimoire.full": "The grimoire is full",
   "gluttonygrimoire.hunger": "Hunger",

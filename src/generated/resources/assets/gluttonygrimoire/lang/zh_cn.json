@@ -3,6 +3,8 @@
   "gluttonygrimoire.capacity": "饕餮值上限",
   "gluttonygrimoire.changed": "背包已变化，请重新选择",
   "gluttonygrimoire.confirm": "确认升级",
+  "gluttonygrimoire.cookie_fed": "饕餮值 +%s，曲奇已保留",
+  "gluttonygrimoire.cookie_hint": "两个按钮都只喂一次，不消耗曲奇",
   "gluttonygrimoire.fed": "吞食 %s 个，饕餮值 +%s",
   "gluttonygrimoire.full": "饕餮值已满",
   "gluttonygrimoire.hunger": "饥饿值",

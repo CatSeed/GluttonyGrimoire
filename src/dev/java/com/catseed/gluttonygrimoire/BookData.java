@@ -61,6 +61,8 @@ public final class BookData {
                 line("all", "全部吞食", "Feed stack");
                 line("full", "饕餮值已满", "The grimoire is full");
                 line("fed", "吞食 %s 个，饕餮值 +%s", "Consumed %s, +%s Gluttony");
+                line("cookie_hint", "两个按钮都只喂一次，不消耗曲奇", "Both buttons feed once and keep the cookie");
+                line("cookie_fed", "饕餮值 +%s，曲奇已保留", "+%s Gluttony, cookie kept");
                 line("upgrade", "升级魔法书", "Upgrade");
                 line("capacity", "饕餮值上限", "Capacity");
                 line("materials", "升级材料", "Materials");

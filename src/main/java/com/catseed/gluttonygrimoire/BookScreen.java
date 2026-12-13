@@ -180,7 +180,7 @@ final class BookScreen extends AbstractContainerScreen<BookMenu> {
     }
 
     private int points(ItemStack stack) {
-        return Grimoire.points(stack, menu.inventory.player);
+        return Grimoire.serving(stack, menu.inventory.player).points();
     }
 
     private int at(double x, double y) {
@@ -307,6 +307,7 @@ final class BookScreen extends AbstractContainerScreen<BookMenu> {
             status = switch (result) {
                 case BookMenu.CHANGED -> text("changed");
                 case BookMenu.UPGRADED -> text("success", level);
+                case BookMenu.REUSED -> text("cookie_fed", menu.gain.get());
                 default -> text("fed", result, menu.gain.get());
             };
         } else if (upgrade && level >= Grimoire.MAX_LEVEL) {
@@ -317,6 +318,8 @@ final class BookScreen extends AbstractContainerScreen<BookMenu> {
         } else if (!upgrade && Grimoire.value(menu.book()) >= Grimoire.capacity(level)) {
             status = text("full");
             color = GOLD;
+        } else if (!upgrade && selected >= 0 && Grimoire.serving(selection, menu.inventory.player).reusable()) {
+            status = text("cookie_hint");
         }
         g.drawCenteredString(font, status, 153, 170, color);
     }

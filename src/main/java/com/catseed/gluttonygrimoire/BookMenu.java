@@ -15,6 +15,7 @@ import net.minecraft.world.level.Level;
 
 final class BookMenu extends AbstractContainerMenu {
     static final int UPGRADE = 2 * Inventory.INVENTORY_SIZE;
+    static final int REUSED = 0;
     static final int CHANGED = -1;
     static final int UPGRADED = -2;
     final Inventory inventory;
@@ -103,8 +104,8 @@ final class BookMenu extends AbstractContainerMenu {
         } else {
             var meal = Grimoire.feed(inventory, original, action % Inventory.INVENTORY_SIZE,
                     action >= Inventory.INVENTORY_SIZE);
-            if (meal.count() > 0) {
-                result.set(meal.count());
+            if (meal.gain() > 0) {
+                result.set(meal.consumed());
                 gain.set(meal.gain());
                 player.playNotifySound(SoundEvents.GENERIC_EAT, player.getSoundSource(), 0.8F, 0.9F);
             }

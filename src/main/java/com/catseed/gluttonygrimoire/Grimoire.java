@@ -3,6 +3,11 @@ package com.catseed.gluttonygrimoire;
 import static com.catseed.gluttonygrimoire.GluttonyGrimoire.*;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodConstants;
@@ -66,44 +71,55 @@ final class Grimoire {
         return true;
     }
 
-    static int points(ItemStack stack, Player player) {
-        if (stack.isEmpty() || stack.is(BOOK.get())) return 0;
-        return points(stack, stack.getFoodProperties(player));
+    record Serving(int points, boolean reusable, FoodProperties food) {
+        static final Serving NONE = new Serving(0, false, null);
     }
 
-    private static int points(ItemStack stack, FoodProperties food) {
-        if (stack.is(Items.CAKE)) return 17;
-        if (food == null || !Float.isFinite(food.saturation())) return 0;
-        return Math.clamp((long) food.nutrition() + Math.round(food.saturation()), 0, Integer.MAX_VALUE);
+    // Match only the eleven registered items. The cookie mod is optional.
+    private static final Map<ResourceLocation, Serving> COOKIES = IntStream.rangeClosed(0, 10).boxed()
+            .collect(Collectors.toUnmodifiableMap(
+                    level -> ResourceLocation.fromNamespaceAndPath("infinitemagiccookie", "cookie_" + level),
+                    level -> new Serving(10 + level, true, null)));
+
+    static Serving serving(ItemStack stack, Player player) {
+        if (stack.isEmpty() || stack.is(BOOK.get())) return Serving.NONE;
+        Serving cookie = COOKIES.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        if (cookie != null) return cookie;
+
+        FoodProperties food = stack.getFoodProperties(player);
+        if (stack.is(Items.CAKE)) return new Serving(17, false, food);
+        if (food == null || !Float.isFinite(food.saturation())) return Serving.NONE;
+        int points = Math.clamp((long) food.nutrition() + Math.round(food.saturation()), 0, Integer.MAX_VALUE);
+        return new Serving(points, false, food);
     }
 
-    record Meal(int count, int gain) {
+    record Meal(int consumed, int gain) {
         static final Meal NONE = new Meal(0, 0);
     }
 
     static Meal feed(Inventory inventory, ItemStack book, int index, boolean all) {
         ItemStack stack = inventory.items.get(index);
-        if (stack.isEmpty() || stack.is(BOOK.get())) return Meal.NONE;
-        FoodProperties food = stack.getFoodProperties(inventory.player);
-        int points = points(stack, food);
+        Serving serving = serving(stack, inventory.player);
         int stored = value(book);
         int room = capacity(level(book)) - stored;
-        if (points <= 0 || room <= 0) return Meal.NONE;
-        int count = all ? Math.min(stack.getCount(), Math.ceilDiv(room, points)) : 1;
-        int gain = (int) Math.min(room, (long) count * points);
+        if (serving.points() <= 0 || room <= 0) return Meal.NONE;
+        int count = all && !serving.reusable()
+                ? Math.min(stack.getCount(), Math.ceilDiv(room, serving.points())) : 1;
+        int gain = (int) Math.min(room, (long) count * serving.points());
+        int consumed = serving.reusable() ? 0 : count;
         ItemStack container = stack.is(Items.HONEY_BOTTLE) ? new ItemStack(Items.GLASS_BOTTLE)
-                : food == null ? ItemStack.EMPTY : food.usingConvertsTo().orElse(ItemStack.EMPTY);
-        stack.shrink(count);
+                : serving.food() == null ? ItemStack.EMPTY : serving.food().usingConvertsTo().orElse(ItemStack.EMPTY);
+        if (consumed > 0) stack.shrink(consumed);
         book.set(VALUE.get(), stored + gain);
         if (!container.isEmpty()) {
-            ItemStack returns = container.copyWithCount(count);
+            ItemStack returns = container.copyWithCount(consumed);
             if (stack.isEmpty()) {
                 inventory.items.set(index, returns.split(returns.getMaxStackSize()));
             }
             if (!returns.isEmpty()) inventory.placeItemBackInInventory(returns, false);
         }
         inventory.setChanged();
-        return new Meal(count, gain);
+        return new Meal(consumed, gain);
     }
 
     static void tick(PlayerTickEvent.Post event) {

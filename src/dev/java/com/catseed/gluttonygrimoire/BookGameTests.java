@@ -6,6 +6,7 @@ import static net.minecraft.world.InteractionHand.*;
 
 import java.util.List;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -24,6 +25,7 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -89,6 +91,61 @@ public final class BookGameTests {
         test.assertValueEqual(custom.getCount(), 2, "single");
         test.assertTrue(custom.has(CUSTOM_NAME) && custom.has(FOOD), "remaining components");
         test.assertValueEqual(menu.inventory.countItem(Items.BOWL), 1, "partial container");
+        var cake = new ItemStack(Items.CAKE);
+        cake.set(FOOD, custom.get(FOOD));
+        items.set(11, cake);
+        menu.clickMenuButton(player, menu.button(11));
+        test.assertValueEqual(menu.gain.get(), 17, "cake value");
+        test.assertTrue(items.get(11).is(Items.BOWL), "custom cake container");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void cookieConsumption(GameTestHelper test) {
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        var menu = open(player, MAIN_HAND);
+        var items = menu.inventory.items;
+        var ordinary = new ItemStack(Items.COOKIE, 2);
+        ordinary.set(CUSTOM_NAME, Component.literal("Infinite Magic Cookie"));
+        items.set(9, ordinary);
+        menu.clickMenuButton(player, menu.button(9));
+        test.assertValueEqual(ordinary.getCount(), 1, "renamed vanilla cookie");
+        test.assertValueEqual(menu.result.get(), 1, "consumed one cookie");
+
+        if (ModList.get().isLoaded("infinitemagiccookie")) {
+            for (int level = 0; level <= 10; level++) {
+                var id = ResourceLocation.fromNamespaceAndPath("infinitemagiccookie", "cookie_" + level);
+                var cookie = new ItemStack(BuiltInRegistries.ITEM.getOptional(id).orElseThrow());
+                cookie.set(CUSTOM_NAME, Component.literal("kept"));
+                var original = cookie.copy();
+                items.set(9, cookie);
+                test.assertValueEqual(Grimoire.serving(cookie, player).points(), 10 + level, "preview " + id);
+                for (int action : new int[]{9, Inventory.INVENTORY_SIZE + 9}) {
+                    int before = Grimoire.value(menu.book());
+                    int button = menu.button(action);
+                    test.assertTrue(menu.clickMenuButton(player, button), "feed " + id);
+                    test.assertFalse(menu.clickMenuButton(player, button), "replayed " + id);
+                    test.assertValueEqual(Grimoire.value(menu.book()), before + 10 + level, "value " + id);
+                    test.assertValueEqual(menu.result.get(), BookMenu.REUSED, "consumption " + id);
+                    test.assertTrue(items.get(9) == cookie && ItemStack.matches(cookie, original), "preserve " + id);
+                }
+            }
+            var last = items.get(9).copy();
+            var creative = test.makeMockPlayer(GameType.CREATIVE);
+            var offhand = open(creative, OFF_HAND);
+            offhand.inventory.items.set(9, last.copy());
+            offhand.clickMenuButton(creative, offhand.button(Inventory.INVENTORY_SIZE + 9));
+            test.assertValueEqual(Grimoire.value(offhand.book()), 20, "creative feed");
+            test.assertTrue(ItemStack.matches(offhand.inventory.items.get(9), last), "creative cookie");
+
+            menu.book().set(VALUE.get(), 997);
+            menu.clickMenuButton(player, menu.button(9));
+            test.assertValueEqual(menu.gain.get(), 3, "partial gain");
+            menu.clickMenuButton(player, menu.button(9));
+            test.assertValueEqual(menu.gain.get(), 0, "full book");
+            test.assertValueEqual(Grimoire.value(menu.book()), 1000, "capacity");
+            test.assertTrue(ItemStack.matches(items.get(9), last), "cookie at capacity");
+        }
         test.succeed();
     }
 
