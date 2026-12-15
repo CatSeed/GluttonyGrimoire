@@ -2,6 +2,11 @@ name: Release Gluttony Grimoire
 
 on:
   workflow_dispatch:
+    inputs:
+      upload_curseforge:
+        description: Also submit the JAR to CurseForge for review
+        type: boolean
+        default: true
 
 concurrency:
   group: release-gluttonygrimoire
@@ -15,6 +20,11 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
+      filename: ${{ steps.publish.outputs.filename }}
+      minecraft: ${{ steps.publish.outputs.minecraft }}
+      sha256: ${{ steps.publish.outputs.sha256 }}
 
     steps:
       - name: Check out the selected commit
@@ -76,6 +86,7 @@ jobs:
           echo "RELEASE_JAR=$jar" >> "$GITHUB_ENV"
 
       - name: Publish to GitHub Releases
+        id: publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,3 +103,57 @@ jobs:
             --notes "Requires Minecraft Java Edition $minecraft, NeoForge $neo or later, and Java 21. Install $filename on both the client and server."
 
           echo "[Download $filename]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$filename)" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "tag=$RELEASE_TAG"
+            echo "filename=$filename"
+            echo "minecraft=$minecraft"
+            echo "sha256=$(sha256sum "$RELEASE_JAR" | cut -d ' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
+
+  curseforge:
+    name: Upload JAR to CurseForge
+    needs: release
+    if: inputs.upload_curseforge
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      FILENAME: ${{ needs.release.outputs.filename }}
+    steps:
+      - name: Download and verify the published JAR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ needs.release.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILENAME"
+          echo "$SHA256  $FILENAME" | sha256sum --check -
+
+      - name: Submit the file for review
+        shell: pwsh
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          PROJECT_ID: '1873501'
+          MINECRAFT: ${{ needs.release.outputs.minecraft }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CURSEFORGE_TOKEN)) {
+            throw 'Set the CURSEFORGE_TOKEN repository secret and re-run failed jobs.'
+          }
+          $release = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG"
+          $metadata = @{
+            gameVersionNames = @($env:MINECRAFT, 'NeoForge', 'Client', 'Server')
+            releaseType = 'release'
+            changelogType = 'markdown'
+            changelog = "[GitHub Release $env:TAG]($release)"
+          } | ConvertTo-Json -Compress
+          $uri = "https://minecraft.curseforge.com/api/projects/$env:PROJECT_ID/upload-file"
+          $headers = @{ 'X-Api-Token' = $env:CURSEFORGE_TOKEN }
+          $form = @{ metadata = $metadata; file = Get-Item -LiteralPath $env:FILENAME }
+          $result = Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -Form $form -MaximumRedirection 0
+          if ("$($result.id)" -notmatch '^[1-9][0-9]*$') {
+            throw 'No file ID returned. Check CurseForge before retrying.'
+          }
+          "Submitted $env:FILENAME to CurseForge. File ID $($result.id)." >> $env:GITHUB_STEP_SUMMARY
