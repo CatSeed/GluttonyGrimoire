@@ -24,6 +24,8 @@ final class BookMenu extends AbstractContainerMenu {
     private final DataSlot bookIndex = addDataSlot(DataSlot.standalone());
     final DataSlot hunger = addDataSlot(DataSlot.standalone());
     final DataSlot saturation = addDataSlot(DataSlot.standalone());
+    final DataSlot maxHunger = addDataSlot(DataSlot.standalone());
+    final DataSlot maxSaturation = addDataSlot(DataSlot.standalone());
     final DataSlot result = addDataSlot(DataSlot.standalone());
     final DataSlot gain = addDataSlot(DataSlot.standalone());
     // Sent after inventory and result updates, so the screen can acknowledge exactly one request.
@@ -68,6 +70,11 @@ final class BookMenu extends AbstractContainerMenu {
 
     private void updateFood() {
         var food = inventory.player.getFoodData();
+        if (maxHunger.get() == 0 || inventory.player.tickCount % 20 == 0) {
+            var limits = FoodLimits.detect();
+            maxHunger.set(limits.hunger());
+            maxSaturation.set(limits.saturation());
+        }
         hunger.set(food.getFoodLevel());
         saturation.set(Math.round(10 * food.getSaturationLevel()));
     }

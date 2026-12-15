@@ -20,7 +20,7 @@
   "gluttonygrimoire.select": "Select food from your inventory",
   "gluttonygrimoire.stored": "Gluttony %s / %s",
   "gluttonygrimoire.success": "Upgraded to level %s",
-  "gluttonygrimoire.timeout": "No response. Close and reopen the book.",
+  "gluttonygrimoire.timeout": "Server response delayed. Please wait…",
   "gluttonygrimoire.upgrade": "Upgrade",
   "gluttonygrimoire.use": "Use to feed or upgrade the grimoire",
   "gluttonygrimoire.value": "Gluttony",

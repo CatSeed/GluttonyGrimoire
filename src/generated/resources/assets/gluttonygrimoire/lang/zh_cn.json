@@ -20,7 +20,7 @@
   "gluttonygrimoire.select": "点选背包中的食物",
   "gluttonygrimoire.stored": "饕餮值 %s / %s",
   "gluttonygrimoire.success": "升级成功！当前等级 %s",
-  "gluttonygrimoire.timeout": "未收到结果，请关闭后重新打开",
+  "gluttonygrimoire.timeout": "服务器响应较慢，请稍候…",
   "gluttonygrimoire.upgrade": "升级魔法书",
   "gluttonygrimoire.use": "右键打开，吞食背包中的食物或升级",
   "gluttonygrimoire.value": "饕餮值",

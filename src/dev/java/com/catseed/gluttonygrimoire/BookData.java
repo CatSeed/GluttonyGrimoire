@@ -72,7 +72,7 @@ public final class BookData {
                 line("missing", "升级材料不足", "Missing materials");
                 line("success", "升级成功！当前等级 %s", "Upgraded to level %s");
                 line("wait", "等待服务器确认…", "Waiting for server…");
-                line("timeout", "未收到结果，请关闭后重新打开", "No response. Close and reopen the book.");
+                line("timeout", "服务器响应较慢，请稍候…", "Server response delayed. Please wait…");
                 line("changed", "背包已变化，请重新选择", "Inventory changed. Select again.");
             }
         };

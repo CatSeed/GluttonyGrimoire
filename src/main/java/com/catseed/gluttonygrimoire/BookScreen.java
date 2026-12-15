@@ -13,7 +13,6 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -248,9 +247,9 @@ final class BookScreen extends AbstractContainerScreen<BookMenu> {
             g.fill(14, 81, end, 83, 0xFFFFD668);
         }
         g.drawString(font, text("hunger"), 14, 101, MUTED);
-        right(g, menu.hunger.get() + " / " + FoodConstants.MAX_FOOD, 117, 101, WHITE);
+        right(g, menu.hunger.get() + " / " + menu.maxHunger.get(), 117, 101, WHITE);
         g.drawString(font, text("saturation"), 14, 119, MUTED);
-        right(g, menu.saturation.get() / 10F + " / " + FoodConstants.MAX_FOOD, 117, 119, WHITE);
+        right(g, menu.saturation.get() / 10F + " / " + menu.maxSaturation.get(), 117, 119, WHITE);
         g.drawString(font, text("inventory"), GRID_X, 33, MUTED);
         for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
             int x = GRID_X + i % 9 * 18;

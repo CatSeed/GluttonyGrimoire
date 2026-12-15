@@ -256,12 +256,34 @@ public final class BookGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void expandedFoodLimits(GameTestHelper test) {
+        var food = test.makeMockPlayer(GameType.SURVIVAL).getFoodData();
+        var limits = new FoodLimits(40, 40);
+        food.setFoodLevel(12);
+        food.setSaturation(8);
+        test.assertValueEqual(limits.restore(food, 31), 31, "limited charge");
+        test.assertValueEqual(food.getFoodLevel(), 40, "hunger first");
+        test.assertValueEqual(food.getSaturationLevel(), 11F, "remaining charge");
+        test.assertValueEqual(limits.restore(food, 100), 29, "expanded saturation");
+        test.assertValueEqual(limits.restore(food, 100), 0, "full");
+        test.assertValueEqual(new FoodLimits(20, 20).restore(food, 100), 0, "over cap");
+        test.assertValueEqual(food.getFoodLevel(), 40, "preserve excess hunger");
+        test.assertValueEqual(food.getSaturationLevel(), 40F, "preserve excess saturation");
+        food.setSaturation(19.5F);
+        test.assertValueEqual(new FoodLimits(40, 20).restore(food, 10), 1, "separate saturation limit");
+        test.assertValueEqual(food.getSaturationLevel(), 20F, "saturation capped");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void staleAndInterrupted(GameTestHelper test) {
         var player = test.makeMockPlayer(GameType.SURVIVAL);
         var menu = open(player, MAIN_HAND);
         menu.inventory.items.set(1, new ItemStack(Items.APPLE));
         var view = new BookMenu(1, test.makeMockPlayer(GameType.SURVIVAL).getInventory());
         syncTo(menu, view);
+        test.assertValueEqual(view.maxHunger.get(), 20, "synced hunger cap");
+        test.assertValueEqual(view.maxSaturation.get(), 20, "synced saturation cap");
         int stale = view.button(1);
         menu.inventory.items.set(1, new ItemStack(Items.BREAD));
         menu.clickMenuButton(player, stale);

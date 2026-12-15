@@ -10,7 +10,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -131,24 +130,14 @@ final class Grimoire {
     }
 
     static void recover(Player player) {
-        var food = player.getFoodData();
-        int hunger = food.getFoodLevel();
-        float saturation = food.getSaturationLevel();
-        int missing = Math.max(0, FoodConstants.MAX_FOOD - hunger);
-        if (missing == 0 && saturation >= FoodConstants.MAX_SATURATION) return;
         Inventory inventory = player.getInventory();
         for (int i = 0; i <= Inventory.INVENTORY_SIZE; i++) {
             ItemStack book = i == Inventory.INVENTORY_SIZE ? player.getOffhandItem() : inventory.items.get(i);
             if (!book.is(BOOK.get())) continue;
             int available = value(book);
             if (available == 0) continue;
-            int restore = Math.min(missing, available);
-            float limit = Math.min(FoodConstants.MAX_SATURATION, hunger + restore);
-            float fill = Math.min(Math.max(0, limit - saturation), available - restore);
-            int cost = restore + (int) Math.ceil(fill);
+            int cost = FoodLimits.detect().restore(player.getFoodData(), available);
             if (cost == 0) return;
-            food.setFoodLevel(hunger + restore);
-            food.setSaturation(saturation + fill);
             book.set(VALUE.get(), available - cost);
             inventory.setChanged();
             return;
