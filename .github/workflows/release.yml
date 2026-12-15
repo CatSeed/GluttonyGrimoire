@@ -3,6 +3,10 @@ name: Release Gluttony Grimoire
 on:
   workflow_dispatch:
     inputs:
+      changelog:
+        description: 更新日志（选填，留空自动提取，GitHub 和 CurseForge 共用）
+        type: string
+        required: false
       upload_curseforge:
         description: Also submit the JAR to CurseForge for review
         type: boolean
@@ -30,6 +34,7 @@ jobs:
       - name: Check out the selected commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Check the release tag
@@ -89,6 +94,7 @@ jobs:
         id: publish
         shell: bash
         env:
+          CHANGELOG: ${{ inputs.changelog }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -97,10 +103,27 @@ jobs:
           [[ -n "$minecraft" && -n "$neo" ]]
 
           filename=$(basename "$RELEASE_JAR")
+          notes="$RUNNER_TEMP/release.md"
+          if [[ "$CHANGELOG" =~ [^[:space:]] ]]; then
+            printf '%s' "$CHANGELOG" > "$notes"
+          else
+            # Include legacy vX.Y.Z-build.N.M tags. Without a tag, describe returns a commit ID.
+            previous=$(git describe --tags --first-parent --always --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*')
+            range=HEAD
+            if [[ "$previous" == v* ]]; then range="$previous..HEAD"; fi
+            {
+              for lang in EN ZH; do
+                git log --reverse --format="%(trailers:key=Changelog-$lang,valueonly,unfold)" "$range" |
+                  awk 'NF && !seen[$0]++ { print "- " $0 }'
+              done
+              printf '\n%s\n' "Requires Minecraft Java Edition $minecraft, NeoForge $neo or later, and Java 21. Install $filename on both the client and server."
+            } > "$notes"
+          fi
+
           gh release create "$RELEASE_TAG" "$RELEASE_JAR" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Gluttony Grimoire $VERSION · Minecraft $minecraft" \
-            --notes "Requires Minecraft Java Edition $minecraft, NeoForge $neo or later, and Java 21. Install $filename on both the client and server."
+            --notes-file "$notes"
 
           echo "[Download $filename]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$filename)" >> "$GITHUB_STEP_SUMMARY"
           {
@@ -131,6 +154,7 @@ jobs:
           set -euo pipefail
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILENAME"
           echo "$SHA256  $FILENAME" | sha256sum --check -
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body > release.json
 
       - name: Submit the file for review
         shell: pwsh
@@ -142,12 +166,13 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:CURSEFORGE_TOKEN)) {
             throw 'Set the CURSEFORGE_TOKEN repository secret and re-run failed jobs.'
           }
-          $release = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG"
+          $notes = (Get-Content -LiteralPath release.json -Raw -Encoding utf8 | ConvertFrom-Json).body
+          if ([string]::IsNullOrWhiteSpace($notes)) { throw 'GitHub Release notes are empty.' }
           $metadata = @{
             gameVersionNames = @($env:MINECRAFT, 'NeoForge', 'Client', 'Server')
             releaseType = 'release'
             changelogType = 'markdown'
-            changelog = "[GitHub Release $env:TAG]($release)"
+            changelog = $notes
           } | ConvertTo-Json -Compress
           $uri = "https://minecraft.curseforge.com/api/projects/$env:PROJECT_ID/upload-file"
           $headers = @{ 'X-Api-Token' = $env:CURSEFORGE_TOKEN }
